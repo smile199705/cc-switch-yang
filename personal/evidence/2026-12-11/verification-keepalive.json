@@ -1,0 +1,27 @@
+{
+  "local_only": true,
+  "checks": [
+    {
+      "check": "proxy_crash_restart",
+      "passed": true,
+      "seconds": 0.32
+    },
+    {
+      "check": "proxy_unresponsive_restart",
+      "passed": true,
+      "seconds": 37.86
+    },
+    {
+      "check": "regenerated_catalog_repair",
+      "passed": true,
+      "seconds": 0.32,
+      "other_models_unchanged": 64
+    },
+    {
+      "check": "cc_switch_exit_reopen",
+      "passed": true,
+      "seconds": 22.64
+    }
+  ],
+  "completed_at": "2026-12-11T11:27:10+0800"
+}

@@ -3638,6 +3638,33 @@ fn apply_native_responses_request_compat(
     body: &mut Value,
     keep_resolved_model: bool,
 ) -> Result<(), ProxyError> {
+    if !super::providers::is_codex_official_provider(provider) {
+        super::providers::gemini_responses_call_ids::restore_request(body);
+        let relocated = super::providers::transform_codex_responses_gemini_schema::relocate_gemini_tool_descriptions(body);
+        if relocated > 0 {
+            log::info!(
+                "[Codex] Relocated {} oversized Gemini tool description(s) to instructions (provider={})",
+                relocated, provider.id
+            );
+        }
+        let stats =
+            super::providers::transform_codex_responses_gemini_schema::rewrite_gemini_tool_schemas(
+                body,
+            );
+        if stats.rewritten > 0 {
+            log::info!(
+                "[Codex] Inlined {} Gemini additionalProperties schema reference(s) (provider={})",
+                stats.rewritten,
+                provider.id
+            );
+        }
+        if stats.unresolved > 0 {
+            log::warn!(
+                "[Codex] Kept {} unresolved Gemini additionalProperties schema(s) unchanged (provider={})",
+                stats.unresolved, provider.id
+            );
+        }
+    }
     if !super::providers::is_codex_official_provider(provider)
         && super::providers::transform_codex_responses_xai_sanitize::rewrite_xai_call_id_less_tool_outputs(body)
     {
@@ -7800,6 +7827,90 @@ mod tests {
                 .map_err(|error| error.error)
                 .expect("forward");
             upstream.seen.lock().await.pop().expect("upstream request")
+        }
+
+        #[tokio::test]
+        async fn gemini_schema_compat_only_changes_resolved_gemini_models_on_the_wire() {
+            let upstream = upstream().await;
+            let tools = json!([{"type": "function", "name": "probe", "parameters": {
+                "type": "object", "$defs": {"JsonValue": {}}, "properties": {
+                    "data": {"type": "object", "additionalProperties": {"$ref": "#/$defs/JsonValue"}}
+                }
+            }}]);
+            for stack in [false, true] {
+                for model in [
+                    "modelhub-gemini/gemini-3.7-flash",
+                    "gpt-6.1-sol",
+                    "SkyWalk/claude-sonnet-5",
+                ] {
+                    let request = body(model, tools.clone());
+                    let seen = send(
+                        &forwarder(stack),
+                        &upstream,
+                        provider(&upstream, "openai_responses"),
+                        "/responses",
+                        request.clone(),
+                    )
+                    .await;
+                    assert_eq!(seen.body["model"], model);
+                    assert_eq!(seen.body["input"], request["input"]);
+                    if model.contains("/gemini-") {
+                        assert_eq!(
+                            seen.body["tools"][0]["parameters"]["properties"]["data"]
+                                ["additionalProperties"],
+                            true
+                        );
+                    } else {
+                        assert_eq!(seen.body["tools"], tools, "{model}, stack={stack}");
+                    }
+                }
+            }
+        }
+
+        #[tokio::test]
+        async fn gemini_oversized_descriptions_reach_upstream_without_losing_tool_docs() {
+            let upstream = upstream().await;
+            let description = format!(
+                "Run JavaScript.\n\n{}\nLAST_TOOL_SIGNATURE",
+                "nested tool documentation. ".repeat(9000)
+            );
+            let tools = json!([{"type":"custom","name":"exec","description":description,
+                "format":{"type":"text"}}]);
+            for stack in [false, true] {
+                for model in [
+                    "vertex/gemini-3.7-flash",
+                    "proxy/gemini-3.8-flash",
+                    "gpt-6.1-sol",
+                    "SkyWalk/claude-sonnet-5",
+                ] {
+                    let mut request = body(model, tools.clone());
+                    request["instructions"] = json!("Keep existing instructions.");
+                    let seen = send(
+                        &forwarder(stack),
+                        &upstream,
+                        provider(&upstream, "openai_responses"),
+                        "/responses",
+                        request.clone(),
+                    )
+                    .await;
+                    assert_eq!(seen.body["input"], request["input"]);
+                    assert_eq!(seen.body["tools"].as_array().unwrap().len(), 1);
+                    if model.contains("/gemini-") {
+                        assert!(
+                            seen.body["tools"][0]["description"].as_str().unwrap().len() < 8192
+                        );
+                        let instructions = seen.body["instructions"].as_str().unwrap();
+                        assert!(instructions.starts_with("Keep existing instructions."));
+                        let docs: Value =
+                            serde_json::from_str(instructions.lines().last().unwrap()).unwrap();
+                        assert_eq!(docs[0]["description"], description);
+                        assert_eq!(seen.body["tools"][0]["format"], tools[0]["format"]);
+                    } else {
+                        assert_eq!(seen.body["tools"], tools);
+                        assert_eq!(seen.body["instructions"], request["instructions"]);
+                    }
+                }
+            }
         }
 
         /// 隐私过滤在转发器出口执行：转换成哪种上游格式都过滤，CC Switch 自己包装的

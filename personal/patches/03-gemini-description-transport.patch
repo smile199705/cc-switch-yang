@@ -1,0 +1,237 @@
+--- a/src-tauri/src/proxy/providers/transform_codex_responses_gemini_schema.rs
++++ b/src-tauri/src/proxy/providers/transform_codex_responses_gemini_schema.rs
+@@ -4,6 +4,82 @@
+ //! Keep tool names, history, other references and non-Gemini requests intact.
+ 
+ use serde_json::{json, Value};
++
++// A conservative compatibility budget, not a claim about every Gemini route's
++// vendor limit. Code-mode descriptions embed the complete nested tool catalog
++// and can exceed 100 KiB even with only three top-level declarations.
++const DESCRIPTION_BUDGET_BYTES: usize = 8192;
++const DESCRIPTION_SUMMARY_BYTES: usize = 1024;
++
++/// Keep complete tool documentation in model-visible instructions rather than
++/// dropping tools or cutting off their signatures. Only outbound Gemini
++/// requests are changed. Running the pipeline again does not duplicate docs.
++pub(crate) fn relocate_gemini_tool_descriptions(body: &mut Value) -> usize {
++    if !is_gemini_model(body.get("model").and_then(Value::as_str))
++        || body
++            .get("instructions")
++            .is_some_and(|value| !value.is_null() && !value.is_string())
++    {
++        return 0;
++    }
++    let mut documents = Vec::new();
++    if let Some(tools) = body.get_mut("tools").and_then(Value::as_array_mut) {
++        for (index, tool) in tools.iter_mut().enumerate() {
++            relocate_tool_description(tool, &format!("/tools/{index}"), &mut documents);
++        }
++    }
++    let count = documents.len();
++    if count > 0 {
++        let existing = body
++            .get("instructions")
++            .and_then(Value::as_str)
++            .unwrap_or("");
++        body["instructions"] = Value::String(format!(
++            "{existing}\n\n[CC Switch: complete tool documentation]\n\
++             The following JSON records contain the full original descriptions of tools \
++             whose inline descriptions were shortened for transport. Use these complete \
++             descriptions, including nested tool signatures and runtime rules, when calling \
++             those tools. Each path identifies the original request field.\n{}",
++            serde_json::to_string(&documents).expect("tool documentation is JSON")
++        ));
++    }
++    count
++}
++
++fn relocate_tool_description(tool: &mut Value, path: &str, documents: &mut Vec<Value>) {
++    match tool.get("type").and_then(Value::as_str) {
++        Some("function" | "custom" | "namespace") => {}
++        _ => return,
++    }
++    if let Some(description) = tool.get("description").and_then(Value::as_str) {
++        if description.len() > DESCRIPTION_BUDGET_BYTES {
++            let field_path = format!("{path}/description");
++            documents.push(json!({
++                "path": field_path,
++                "name": tool.get("name"),
++                "description": description,
++            }));
++            let paragraph = description.split("\n\n").next().unwrap_or(description);
++            let mut end = paragraph.len().min(DESCRIPTION_SUMMARY_BYTES);
++            while !paragraph.is_char_boundary(end) {
++                end -= 1;
++            }
++            tool["description"] = Value::String(format!(
++                "{}\n\nFull description (including all nested tool APIs, if any) is in \
++                 the complete tool documentation in instructions, path {field_path}. \
++                 Read it before calling this tool.",
++                &paragraph[..end]
++            ));
++        }
++    }
++    if tool.get("type").and_then(Value::as_str) == Some("namespace") {
++        if let Some(children) = tool.get_mut("tools").and_then(Value::as_array_mut) {
++            for (index, child) in children.iter_mut().enumerate() {
++                relocate_tool_description(child, &format!("{path}/tools/{index}"), documents);
++            }
++        }
++    }
++}
+ 
+ const SCHEMA_MAPS: &[&str] = &[
+     "properties",
+@@ -212,6 +288,82 @@
+ mod tests {
+     use super::*;
+ 
++    #[test]
++    fn oversized_custom_tool_documentation_is_lossless_and_idempotent() {
++        let description = format!(
++            "Run JavaScript.\n\n{}\nLAST_TOOL_SIGNATURE",
++            "完整工具说明🙂".repeat(9000)
++        );
++        let mut body = json!({"model":"vertex/gemini-3.7-flash",
++            "instructions":"Original instructions.",
++            "tools":[{"type":"custom","name":"exec","description":description,
++                "format":{"type":"text"}}],
++            "input":[{"type":"function_call_output","call_id":"keep","output":"unchanged"}]});
++        let input = body["input"].clone();
++        assert_eq!(relocate_gemini_tool_descriptions(&mut body), 1);
++        let summary = body["tools"][0]["description"].as_str().unwrap();
++        assert!(summary.len() <= DESCRIPTION_BUDGET_BYTES);
++        assert!(summary.contains("/tools/0/description"));
++        let instructions = body["instructions"].as_str().unwrap();
++        assert!(instructions.starts_with("Original instructions."));
++        let documents: Value = serde_json::from_str(instructions.lines().last().unwrap()).unwrap();
++        assert_eq!(documents[0]["description"], description);
++        assert_eq!(body["input"], input);
++        assert_eq!(body["tools"][0]["format"], json!({"type":"text"}));
++        let once = body.clone();
++        assert_eq!(relocate_gemini_tool_descriptions(&mut body), 0);
++        assert_eq!(body, once);
++    }
++
++    #[test]
++    fn description_relocation_handles_functions_namespaces_and_empty_instructions() {
++        for instructions in [None, Some(Value::Null), Some(json!(""))] {
++            let mut body = json!({"model":"channel/GEMINI-4-argon","tools":[
++                {"type":"function","name":"short","description":"unchanged"},
++                {"type":"namespace","name":"group","description":"n".repeat(9000),"tools":[
++                    {"type":"function","name":"probe","description":"f".repeat(9000),
++                        "parameters":{"type":"object","properties":{}}}]}]});
++            if let Some(instructions) = instructions {
++                body["instructions"] = instructions;
++            }
++            let params = body["tools"][1]["tools"][0]["parameters"].clone();
++            assert_eq!(relocate_gemini_tool_descriptions(&mut body), 2);
++            assert_eq!(body["tools"][0]["description"], "unchanged");
++            assert_eq!(body["tools"][1]["tools"][0]["parameters"], params);
++            let docs: Value = serde_json::from_str(
++                body["instructions"]
++                    .as_str()
++                    .unwrap()
++                    .lines()
++                    .last()
++                    .unwrap(),
++            )
++            .unwrap();
++            assert_eq!(docs[1]["path"], "/tools/1/tools/0/description");
++            assert_eq!(docs[1]["description"], "f".repeat(9000));
++        }
++    }
++
++    #[test]
++    fn descriptions_within_budget_and_non_gemini_requests_are_unchanged() {
++        for (model, length) in [
++            ("vertex/gemini-3.7-flash", 8192),
++            ("openai/gpt-6.1-sol", 200000),
++            ("SkyWalk/claude-sonnet-5", 200000),
++            ("gemini-provider/gpt-6.1-sol", 200000),
++        ] {
++            let mut body = json!({"model":model,"tools":[{"type":"custom","name":"exec","description":"x".repeat(length)}]});
++            let original = serde_json::to_vec(&body).unwrap();
++            assert_eq!(relocate_gemini_tool_descriptions(&mut body), 0);
++            assert_eq!(serde_json::to_vec(&body).unwrap(), original);
++        }
++        let mut body = json!({"model":"gemini-3.7-flash","instructions":[],
++            "tools":[{"type":"function","name":"probe","description":"x".repeat(9000)}]});
++        let original = body.clone();
++        assert_eq!(relocate_gemini_tool_descriptions(&mut body), 0);
++        assert_eq!(body, original);
++    }
++
+     fn request(model: &str, schema: Value) -> Value {
+         json!({"model": model, "tools": [{"type": "function", "name": "probe", "parameters": schema}],
+             "input": [{"role": "user", "content": "Keep this history."}]})
+--- a/src-tauri/src/proxy/forwarder.rs
++++ b/src-tauri/src/proxy/forwarder.rs
+@@ -3639,6 +3639,13 @@
+     keep_resolved_model: bool,
+ ) -> Result<(), ProxyError> {
+     if !super::providers::is_codex_official_provider(provider) {
++        let relocated = super::providers::transform_codex_responses_gemini_schema::relocate_gemini_tool_descriptions(body);
++        if relocated > 0 {
++            log::info!(
++                "[Codex] Relocated {} oversized Gemini tool description(s) to instructions (provider={})",
++                relocated, provider.id
++            );
++        }
+         let stats =
+             super::providers::transform_codex_responses_gemini_schema::rewrite_gemini_tool_schemas(
+                 body,
+@@ -7859,6 +7866,52 @@
+             }
+         }
+ 
++        #[tokio::test]
++        async fn gemini_oversized_descriptions_reach_upstream_without_losing_tool_docs() {
++            let upstream = upstream().await;
++            let description = format!(
++                "Run JavaScript.\n\n{}\nLAST_TOOL_SIGNATURE",
++                "nested tool documentation. ".repeat(9000)
++            );
++            let tools = json!([{"type":"custom","name":"exec","description":description,
++                "format":{"type":"text"}}]);
++            for stack in [false, true] {
++                for model in [
++                    "vertex/gemini-3.7-flash",
++                    "proxy/gemini-3.8-flash",
++                    "gpt-6.1-sol",
++                    "SkyWalk/claude-sonnet-5",
++                ] {
++                    let mut request = body(model, tools.clone());
++                    request["instructions"] = json!("Keep existing instructions.");
++                    let seen = send(
++                        &forwarder(stack),
++                        &upstream,
++                        provider(&upstream, "openai_responses"),
++                        "/responses",
++                        request.clone(),
++                    )
++                    .await;
++                    assert_eq!(seen.body["input"], request["input"]);
++                    assert_eq!(seen.body["tools"].as_array().unwrap().len(), 1);
++                    if model.contains("/gemini-") {
++                        assert!(
++                            seen.body["tools"][0]["description"].as_str().unwrap().len() < 8192
++                        );
++                        let instructions = seen.body["instructions"].as_str().unwrap();
++                        assert!(instructions.starts_with("Keep existing instructions."));
++                        let docs: Value =
++                            serde_json::from_str(instructions.lines().last().unwrap()).unwrap();
++                        assert_eq!(docs[0]["description"], description);
++                        assert_eq!(seen.body["tools"][0]["format"], tools[0]["format"]);
++                    } else {
++                        assert_eq!(seen.body["tools"], tools);
++                        assert_eq!(seen.body["instructions"], request["instructions"]);
++                    }
++                }
++            }
++        }
++
+         /// 隐私过滤在转发器出口执行：转换成哪种上游格式都过滤，CC Switch 自己包装的
+         /// 压缩摘要也过滤；工具结果仍跟随子开关。工具定义的说明文字不碰（Claude Code 的
+         /// Bash 工具说明里有 `noreply@anthropic.com`，模型会照抄进提交信息）。

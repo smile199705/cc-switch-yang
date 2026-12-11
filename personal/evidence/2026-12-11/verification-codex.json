@@ -1,0 +1,43 @@
+{
+  "cli_version": "codex-cli 0.174.0-alpha.17",
+  "checks": [
+    {
+      "check": "codex_independent_adapter",
+      "model": "vertex/gemini-3.7-flash",
+      "passed": true,
+      "mock_tools": 530,
+      "mock_calls": [
+        "probe_529"
+      ],
+      "final_response": "PROBE_OK probe_529",
+      "exit_code": 0,
+      "seconds": 20.61
+    },
+    {
+      "check": "codex_via_cc_switch",
+      "model": "ccs-newapi/vertex/gemini-3.7-flash",
+      "passed": true,
+      "mock_tools": 530,
+      "mock_calls": [
+        "probe_529"
+      ],
+      "final_response": "PROBE_OK probe_529",
+      "exit_code": 0,
+      "seconds": 23.25
+    },
+    {
+      "check": "non_gemini_control",
+      "model": "ccs-newapi/openai/gpt-6.1-sol",
+      "http": 200,
+      "passed": true,
+      "seconds": 2.54
+    },
+    {
+      "check": "non_gemini_control",
+      "model": "ccs-newapi/SkyWalk/claude-sonnet-5",
+      "http": 200,
+      "passed": true,
+      "seconds": 1.68
+    }
+  ]
+}

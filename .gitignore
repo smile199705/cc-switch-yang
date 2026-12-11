@@ -29,3 +29,18 @@ copilot-api
 .history
 CODEBUDDY.md
 mainWindow.js
+
+# Personal edition: machine-local credentials, runtime and generated output
+!/AGENTS.md
+personal/compat-service/settings.json
+personal/compat-service/state/
+personal/compat-service/backups/
+personal/compat-service/node
+personal/compat-service/cc-switch-compat
+personal/compat-service/verification*.json
+personal/**/*.zip
+*.db
+*.db-shm
+*.db-wal
+__pycache__/
+*.pyc

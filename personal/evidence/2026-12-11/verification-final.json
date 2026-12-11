@@ -1,0 +1,99 @@
+{
+  "date": "2026-12-11",
+  "installed": "~/Library/Application Support/CC-Switch-Compat",
+  "protocol_tests": {
+    "passed": 8,
+    "failed": 0
+  },
+  "fault_recovery": {
+    "local_only": true,
+    "checks": [
+      {
+        "check": "proxy_crash_restart",
+        "passed": true,
+        "seconds": 0.32
+      },
+      {
+        "check": "proxy_unresponsive_restart",
+        "passed": true,
+        "seconds": 37.86
+      },
+      {
+        "check": "regenerated_catalog_repair",
+        "passed": true,
+        "seconds": 0.32,
+        "other_models_unchanged": 64
+      },
+      {
+        "check": "cc_switch_exit_reopen",
+        "passed": true,
+        "seconds": 22.64
+      }
+    ],
+    "completed_at": "2026-12-11T11:27:10+0800"
+  },
+  "codex": {
+    "cli_version": "codex-cli 0.174.0-alpha.17",
+    "checks": [
+      {
+        "check": "codex_independent_adapter",
+        "model": "vertex/gemini-3.7-flash",
+        "passed": true,
+        "mock_tools": 530,
+        "mock_calls": [
+          "probe_529"
+        ],
+        "final_response": "PROBE_OK probe_529",
+        "exit_code": 0,
+        "seconds": 20.61
+      },
+      {
+        "check": "codex_via_cc_switch",
+        "model": "ccs-newapi/vertex/gemini-3.7-flash",
+        "passed": true,
+        "mock_tools": 530,
+        "mock_calls": [
+          "probe_529"
+        ],
+        "final_response": "PROBE_OK probe_529",
+        "exit_code": 0,
+        "seconds": 23.25
+      },
+      {
+        "check": "non_gemini_control",
+        "model": "ccs-newapi/openai/gpt-6.1-sol",
+        "http": 200,
+        "passed": true,
+        "seconds": 2.54
+      },
+      {
+        "check": "non_gemini_control",
+        "model": "ccs-newapi/SkyWalk/claude-sonnet-5",
+        "http": 200,
+        "passed": true,
+        "seconds": 1.68
+      }
+    ]
+  },
+  "auth_file_unchanged": true,
+  "catalog_rows_unchanged": true,
+  "installed_sources_match": {
+    "core.mjs": true,
+    "runtime.mjs": true,
+    "proxy.mjs": true,
+    "guard.mjs": true,
+    "control.mjs": true
+  },
+  "source_sha256": {
+    "core.mjs": "ffa9b80eaa78a03f93a54cfbb6a4e55c641710b6a2a235dc19dce1a2c99ee28d",
+    "runtime.mjs": "e4a8f5434eb6457cf884a06b51ff669548e8780a222dbdb0c0f1b27176de7979",
+    "proxy.mjs": "f53ff184bcf0c31ad71a1ee903310477fb67d75f8c68cdd51665acee7b04ba5b",
+    "guard.mjs": "d3d291f66bc059545bbd382694947549eaf30d669ef6ca304cf4fbae124716fc",
+    "control.mjs": "abf952f80448008818aa72a181c34eb738eefd7b98be672791352e327eb00d9c"
+  },
+  "not_executed": [
+    "actual_app_version_upgrade",
+    "machine_reboot",
+    "original_user_chat"
+  ]
+}

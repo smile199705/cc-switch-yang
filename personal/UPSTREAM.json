@@ -1,0 +1,12 @@
+{
+  "repository": "https://github.com/farion1231/cc-switch",
+  "tag": "v4.0.31",
+  "commit": "3c76d3bda670297dd8c27d7d9be9b18a4c9143f5",
+  "tree": "d1d2165ab537080b6af30750e25790a8d664a98c",
+  "local_import_tag": "upstream-v4.0.31-import",
+  "local_import_commit": "9b319c14a0216b558b9127245e5548cab2b9801f",
+  "official_files": 1964,
+  "exact_tree_match": true,
+  "source_archive": "cc-switch-v4.0.31-gemini-compat-source.tar.gz",
+  "personal_version": "v4.0.31-yang.1"
+}

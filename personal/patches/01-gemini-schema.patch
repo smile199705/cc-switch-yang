@@ -1,0 +1,492 @@
+diff --git a/docs/gemini-schema-local-fix.md b/docs/gemini-schema-local-fix.md
+new file mode 100644
+index 0000000..83c583b
+--- /dev/null
++++ b/docs/gemini-schema-local-fix.md
+@@ -0,0 +1,33 @@
++# Gemini tool schema compatibility fix
++
++Base: CC Switch v4.0.31 (`3c76d3bda670297dd8c27d7d9be9b18a4c9143f5`).
++
++Codex Desktop can declare a free-form JSON object with
++`additionalProperties: {"$ref":"#/$defs/JsonValue"}` and `$defs.JsonValue = {}`.
++The tested Gemini gateway rejects that reference with HTTP 400. Its equivalent
++`additionalProperties: true` succeeds.
++
++The native Responses forwarding path now resolves local references inside
++`additionalProperties` only when the final outbound model component starts
++with `gemini-` (case insensitive). It supports names prefixed by gateway
++providers, and both ordinary and namespaced function tools. References retain
++their per-function root. Reference siblings keep conjunction semantics;
++booleans and all other schema positions are preserved. Cyclic, missing,
++external, overly large or scope-changing references are kept unchanged and
++reported by counts without recording request contents. Official Codex providers
++skip this compatibility step.
++
++The patch does not change model catalogs, routing, authentication, tool names,
++tool counts, response handling or conversation history. GPT and Claude tools
++are covered by a forwarding test in both routing and stack modes.
++
++Validation includes unit tests for the reported schema, escaped JSON pointers,
++reference chains and siblings, unsafe references, namespace-local definitions,
++literal JSON data, idempotence and unchanged non-Gemini schemas. Live checks
++use synthetic conversation text, the compiled implementation, the company
++gateway and the reported Gemini route. They verify rejection before the fix,
++successful streaming tool calls and result continuation after it, and acceptance
++of all 279 tool declarations from the failed request without removing tools.
++
++This is a local patch, not an upstream release. Installing an official update
++will replace it; retain the patch and the original application backup.
+diff --git a/src-tauri/src/proxy/forwarder.rs b/src-tauri/src/proxy/forwarder.rs
+index 5aa39f8..37cf282 100644
+--- a/src-tauri/src/proxy/forwarder.rs
++++ b/src-tauri/src/proxy/forwarder.rs
+@@ -3638,6 +3638,25 @@ fn apply_native_responses_request_compat(
+     body: &mut Value,
+     keep_resolved_model: bool,
+ ) -> Result<(), ProxyError> {
++    if !super::providers::is_codex_official_provider(provider) {
++        let stats =
++            super::providers::transform_codex_responses_gemini_schema::rewrite_gemini_tool_schemas(
++                body,
++            );
++        if stats.rewritten > 0 {
++            log::info!(
++                "[Codex] Inlined {} Gemini additionalProperties schema reference(s) (provider={})",
++                stats.rewritten,
++                provider.id
++            );
++        }
++        if stats.unresolved > 0 {
++            log::warn!(
++                "[Codex] Kept {} unresolved Gemini additionalProperties schema(s) unchanged (provider={})",
++                stats.unresolved, provider.id
++            );
++        }
++    }
+     if !super::providers::is_codex_official_provider(provider)
+         && super::providers::transform_codex_responses_xai_sanitize::rewrite_xai_call_id_less_tool_outputs(body)
+     {
+@@ -7802,6 +7821,44 @@ mod tests {
+             upstream.seen.lock().await.pop().expect("upstream request")
+         }
+ 
++        #[tokio::test]
++        async fn gemini_schema_compat_only_changes_resolved_gemini_models_on_the_wire() {
++            let upstream = upstream().await;
++            let tools = json!([{"type": "function", "name": "probe", "parameters": {
++                "type": "object", "$defs": {"JsonValue": {}}, "properties": {
++                    "data": {"type": "object", "additionalProperties": {"$ref": "#/$defs/JsonValue"}}
++                }
++            }}]);
++            for stack in [false, true] {
++                for model in [
++                    "modelhub-gemini/gemini-3.7-flash",
++                    "gpt-6.1-sol",
++                    "SkyWalk/claude-sonnet-5",
++                ] {
++                    let request = body(model, tools.clone());
++                    let seen = send(
++                        &forwarder(stack),
++                        &upstream,
++                        provider(&upstream, "openai_responses"),
++                        "/responses",
++                        request.clone(),
++                    )
++                    .await;
++                    assert_eq!(seen.body["model"], model);
++                    assert_eq!(seen.body["input"], request["input"]);
++                    if model.contains("/gemini-") {
++                        assert_eq!(
++                            seen.body["tools"][0]["parameters"]["properties"]["data"]
++                                ["additionalProperties"],
++                            true
++                        );
++                    } else {
++                        assert_eq!(seen.body["tools"], tools, "{model}, stack={stack}");
++                    }
++                }
++            }
++        }
++
+         /// 隐私过滤在转发器出口执行：转换成哪种上游格式都过滤，CC Switch 自己包装的
+         /// 压缩摘要也过滤；工具结果仍跟随子开关。工具定义的说明文字不碰（Claude Code 的
+         /// Bash 工具说明里有 `noreply@anthropic.com`，模型会照抄进提交信息）。
+diff --git a/src-tauri/src/proxy/providers/mod.rs b/src-tauri/src/proxy/providers/mod.rs
+index e4ee652..3c9d8fa 100644
+--- a/src-tauri/src/proxy/providers/mod.rs
++++ b/src-tauri/src/proxy/providers/mod.rs
+@@ -42,6 +42,7 @@ pub mod transform;
+ pub mod transform_codex_anthropic;
+ pub mod transform_codex_chat;
+ pub mod transform_codex_chat_moonshot_schema;
++pub(crate) mod transform_codex_responses_gemini_schema;
+ pub mod transform_codex_responses_kimi_history;
+ pub mod transform_codex_responses_namespace;
+ pub mod transform_codex_responses_xai_sanitize;
+diff --git a/src-tauri/src/proxy/providers/transform_codex_responses_gemini_schema.rs b/src-tauri/src/proxy/providers/transform_codex_responses_gemini_schema.rs
+new file mode 100644
+index 0000000..26bb49c
+--- /dev/null
++++ b/src-tauri/src/proxy/providers/transform_codex_responses_gemini_schema.rs
+@@ -0,0 +1,360 @@
++//! Gemini gateways reject some local references inside `additionalProperties`,
++//! including Codex Desktop's `#/$defs/JsonValue` pointing to an empty schema.
++//! Inline references only in that schema position, for resolved Gemini models.
++//! Keep tool names, history, other references and non-Gemini requests intact.
++
++use serde_json::{json, Value};
++
++const SCHEMA_MAPS: &[&str] = &[
++    "properties",
++    "patternProperties",
++    "$defs",
++    "definitions",
++    "dependentSchemas",
++    "dependencies",
++];
++const SCHEMA_ARRAYS: &[&str] = &["allOf", "anyOf", "oneOf", "prefixItems"];
++const SCHEMA_VALUES: &[&str] = &[
++    "items",
++    "additionalItems",
++    "unevaluatedItems",
++    "contains",
++    "additionalProperties",
++    "unevaluatedProperties",
++    "propertyNames",
++    "not",
++    "if",
++    "then",
++    "else",
++    "contentSchema",
++];
++
++#[derive(Debug, Default, PartialEq, Eq)]
++pub(crate) struct RewriteStats {
++    pub rewritten: usize,
++    pub unresolved: usize,
++}
++
++/// Use the final model component, never the provider/host name: a single
++/// aggregation gateway can serve Gemini, GPT, Claude and other model families.
++pub(crate) fn is_gemini_model(model: Option<&str>) -> bool {
++    model
++        .and_then(|model| model.trim().rsplit('/').next())
++        .is_some_and(|name| name.to_ascii_lowercase().starts_with("gemini-"))
++}
++
++pub(crate) fn rewrite_gemini_tool_schemas(body: &mut Value) -> RewriteStats {
++    let mut stats = RewriteStats::default();
++    if !is_gemini_model(body.get("model").and_then(Value::as_str)) {
++        return stats;
++    }
++    if let Some(tools) = body.get_mut("tools").and_then(Value::as_array_mut) {
++        for tool in tools {
++            rewrite_tool(tool, &mut stats);
++        }
++    }
++    stats
++}
++
++fn rewrite_tool(tool: &mut Value, stats: &mut RewriteStats) {
++    match tool.get("type").and_then(Value::as_str) {
++        Some("function") => {
++            if let Some(schema) = tool.get_mut("parameters") {
++                // Every function has its own reference root, including namespace children.
++                let root = schema.clone();
++                rewrite_additional_properties(schema, &root, stats);
++            }
++        }
++        Some("namespace") => {
++            if let Some(children) = tool.get_mut("tools").and_then(Value::as_array_mut) {
++                for child in children {
++                    rewrite_tool(child, stats);
++                }
++            }
++        }
++        _ => {}
++    }
++}
++
++fn rewrite_additional_properties(schema: &mut Value, root: &Value, stats: &mut RewriteStats) {
++    // Nested IDs change reference scope. Leave that entire subtree alone.
++    if schema.get("$id").is_some() && schema != root {
++        return;
++    }
++    if let Some(additional) = schema.get_mut("additionalProperties") {
++        let mut refs = 0;
++        let mut budget = 8192;
++        match inline_refs(additional, root, &mut Vec::new(), &mut budget, 0, &mut refs) {
++            Ok(mut expanded) if refs > 0 => {
++                if expanded.as_object().is_some_and(|object| object.is_empty()) {
++                    expanded = Value::Bool(true);
++                }
++                *additional = expanded;
++                stats.rewritten += 1;
++            }
++            Err(()) => stats.unresolved += 1,
++            _ => {}
++        }
++    }
++    visit_schema_children(schema, |child| {
++        rewrite_additional_properties(child, root, stats)
++    });
++}
++
++/// Transactional and bounded: cyclic, external, missing or scope-changing
++/// references leave the original additionalProperties schema untouched.
++fn inline_refs(
++    schema: &Value,
++    root: &Value,
++    stack: &mut Vec<String>,
++    budget: &mut usize,
++    depth: usize,
++    refs: &mut usize,
++) -> Result<Value, ()> {
++    if depth >= 64 || *budget == 0 || schema.get("$id").is_some() {
++        return Err(());
++    }
++    *budget -= 1;
++    let mut result = schema.clone();
++    if let Some(reference) = schema.get("$ref") {
++        let reference = reference.as_str().ok_or(())?;
++        let pointer = reference
++            .strip_prefix('#')
++            .filter(|p| p.is_empty() || p.starts_with('/'))
++            .ok_or(())?;
++        if stack.iter().any(|active| active == reference) {
++            return Err(());
++        }
++        let target = root
++            .pointer(pointer)
++            .filter(|value| value.is_object() || value.is_boolean())
++            .ok_or(())?;
++        stack.push(reference.to_string());
++        let expanded = inline_refs(target, root, stack, budget, depth + 1, refs);
++        stack.pop();
++        let expanded = expanded?;
++        *refs += 1;
++        let siblings = result.as_object_mut().ok_or(())?;
++        siblings.remove("$ref");
++        // A reference with siblings is a conjunction, not an overriding merge.
++        // Preserve both constraints, including conflicting ones.
++        if siblings.is_empty() || expanded == Value::Bool(false) {
++            return Ok(expanded);
++        }
++        inline_children(&mut result, root, stack, budget, depth, refs)?;
++        if expanded == Value::Bool(true)
++            || expanded.as_object().is_some_and(|object| object.is_empty())
++        {
++            return Ok(result);
++        }
++        return Ok(json!({"allOf": [expanded, result]}));
++    }
++    inline_children(&mut result, root, stack, budget, depth, refs)?;
++    Ok(result)
++}
++
++fn inline_children(
++    schema: &mut Value,
++    root: &Value,
++    stack: &mut Vec<String>,
++    budget: &mut usize,
++    depth: usize,
++    refs: &mut usize,
++) -> Result<(), ()> {
++    let mut failed = false;
++    visit_schema_children(schema, |child| {
++        if !failed {
++            match inline_refs(child, root, stack, budget, depth + 1, refs) {
++                Ok(expanded) => *child = expanded,
++                Err(()) => failed = true,
++            }
++        }
++    });
++    if failed {
++        Err(())
++    } else {
++        Ok(())
++    }
++}
++
++/// Schema positions only. Literal `$ref` keys in defaults, enum values,
++/// examples and property names are data, and must not be interpreted.
++fn visit_schema_children(schema: &mut Value, mut visit: impl FnMut(&mut Value)) {
++    let Some(map) = schema.as_object_mut() else {
++        return;
++    };
++    for (key, child) in map {
++        if SCHEMA_MAPS.contains(&key.as_str()) {
++            if let Some(entries) = child.as_object_mut() {
++                for value in entries.values_mut() {
++                    visit(value);
++                }
++            }
++        } else if SCHEMA_ARRAYS.contains(&key.as_str()) {
++            if let Some(entries) = child.as_array_mut() {
++                for value in entries {
++                    visit(value);
++                }
++            }
++        } else if SCHEMA_VALUES.contains(&key.as_str()) {
++            if key == "items" && child.is_array() {
++                for value in child.as_array_mut().unwrap() {
++                    visit(value);
++                }
++            } else {
++                visit(child);
++            }
++        }
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    fn request(model: &str, schema: Value) -> Value {
++        json!({"model": model, "tools": [{"type": "function", "name": "probe", "parameters": schema}],
++            "input": [{"role": "user", "content": "Keep this history."}]})
++    }
++
++    fn regression_schema() -> Value {
++        json!({"type": "object", "$defs": {"JsonValue": {}}, "properties": {
++            "triggers": {"anyOf": [{"type": "array", "items": {"type": "object",
++                "additionalProperties": {"$ref": "#/$defs/JsonValue"}}}, {"type": "null"}]}
++        }})
++    }
++
++    #[test]
++    fn gemini_additional_properties_empty_ref_regression() {
++        let mut body = request(
++            "ccs-newapi/modelhub-gemini/gemini-3.7-flash",
++            regression_schema(),
++        );
++        let input = body["input"].clone();
++        assert_eq!(
++            rewrite_gemini_tool_schemas(&mut body),
++            RewriteStats {
++                rewritten: 1,
++                unresolved: 0
++            }
++        );
++        assert_eq!(
++            body["tools"][0]["parameters"]["properties"]["triggers"]["anyOf"][0]["items"]
++                ["additionalProperties"],
++            true
++        );
++        assert_eq!(body["input"], input);
++        assert_eq!(
++            rewrite_gemini_tool_schemas(&mut body),
++            RewriteStats::default()
++        );
++    }
++
++    #[test]
++    fn other_models_are_byte_identical_even_with_gemini_provider_names() {
++        for model in [
++            "gpt-6.1-sol",
++            "SkyWalk/claude-sonnet-5",
++            "gemini-provider/gpt-6.1-sol",
++            "not-gemini-3.7",
++            "",
++        ] {
++            let mut body = request(model, regression_schema());
++            let original = serde_json::to_vec(&body).unwrap();
++            assert_eq!(
++                rewrite_gemini_tool_schemas(&mut body),
++                RewriteStats::default()
++            );
++            assert_eq!(serde_json::to_vec(&body).unwrap(), original, "{model}");
++        }
++    }
++
++    #[test]
++    fn typed_refs_chains_escaped_pointers_and_siblings_preserve_constraints() {
++        let mut body = request(
++            "gemini-3.7-flash",
++            json!({"type": "object", "$defs": {
++            "a/b~c": {"type": "string", "maxLength": 9},
++            "Alias": {"$ref": "#/$defs/a~1b~0c"}
++        }, "additionalProperties": {"$ref": "#/$defs/Alias", "minLength": 2}}),
++        );
++        let stats = rewrite_gemini_tool_schemas(&mut body);
++        assert_eq!(
++            stats,
++            RewriteStats {
++                rewritten: 1,
++                unresolved: 0
++            }
++        );
++        assert_eq!(
++            body["tools"][0]["parameters"]["additionalProperties"],
++            json!({"allOf": [{"type": "string", "maxLength": 9}, {"minLength": 2}]})
++        );
++        assert_eq!(
++            body["tools"][0]["parameters"]["$defs"]["Alias"],
++            json!({"$ref": "#/$defs/a~1b~0c"})
++        );
++    }
++
++    #[test]
++    fn unsafe_refs_are_kept_without_partial_rewrites() {
++        for reference in [
++            "#/$defs/Missing",
++            "https://example.invalid/schema",
++            "#/$defs/Cycle",
++            "#/$defs/Scoped",
++            "#",
++        ] {
++            let mut body = request(
++                "gemini-3.7-flash",
++                json!({"type": "object", "$defs": {
++                "Cycle": {"$ref": "#/$defs/Cycle"}, "Scoped": {"$id": "other.json", "type": "string"}
++            }, "additionalProperties": {"$ref": reference}}),
++            );
++            let original = body.clone();
++            let stats = rewrite_gemini_tool_schemas(&mut body);
++            assert_eq!(body, original, "{reference}");
++            assert_eq!(stats.rewritten, 0);
++            assert_eq!(stats.unresolved, 1);
++        }
++    }
++
++    #[test]
++    fn namespace_functions_use_their_own_defs_and_keep_literal_data() {
++        let mut schema = regression_schema();
++        let literal = json!({"$ref": "literal", "additionalProperties": {"$ref": "literal"}});
++        for key in ["default", "const", "examples", "enum", "x-extra"] {
++            schema[key] = literal.clone();
++        }
++        schema["properties"]["$ref"] = json!({"type": "string"});
++        let mut body = json!({"model": "vertex/gemini-3.7-flash", "tools": [{"type": "namespace", "name": "pages",
++            "tools": [{"type": "function", "name": "create", "parameters": schema}]}]});
++        assert_eq!(rewrite_gemini_tool_schemas(&mut body).rewritten, 1);
++        let schema = &body["tools"][0]["tools"][0]["parameters"];
++        for key in ["default", "const", "examples", "enum", "x-extra"] {
++            assert_eq!(schema[key], literal);
++        }
++        assert_eq!(schema["properties"]["$ref"], json!({"type": "string"}));
++    }
++
++    #[test]
++    fn boolean_and_reference_free_additional_properties_stay_exact() {
++        for additional in [
++            json!(false),
++            json!(true),
++            json!({}),
++            json!({"type": "string"}),
++        ] {
++            let mut body = request(
++                "gemini-3.7-flash",
++                json!({"type": "object", "additionalProperties": additional}),
++            );
++            let original = body.clone();
++            assert_eq!(
++                rewrite_gemini_tool_schemas(&mut body),
++                RewriteStats::default()
++            );
++            assert_eq!(body, original);
++        }
++    }
++}

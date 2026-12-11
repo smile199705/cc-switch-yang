@@ -157,6 +157,14 @@ pub fn is_sse_response(response: &ProxyResponse, request_is_stream: bool) -> boo
             && response.content_type().is_none())
 }
 
+pub(crate) fn needs_gemini_call_id_compat(ctx: &RequestContext) -> bool {
+    matches!(ctx.app_type, crate::app_config::AppType::Codex)
+        && !super::providers::is_codex_official_provider(&ctx.provider)
+        && super::providers::transform_codex_responses_gemini_schema::is_gemini_model(
+            ctx.outbound_model.as_deref().or(Some(&ctx.request_model)),
+        )
+}
+
 /// 处理流式响应
 pub async fn handle_streaming(
     response: ProxyResponse,
@@ -184,6 +192,13 @@ pub async fn handle_streaming(
     let mut response_headers = response.headers().clone();
     strip_hop_by_hop_response_headers(&mut response_headers);
 
+    let rewrite_gemini_ids = status.is_success()
+        && needs_gemini_call_id_compat(ctx)
+        && get_content_encoding(response.headers()).is_none();
+    if rewrite_gemini_ids {
+        strip_entity_headers_for_rebuilt_body(&mut response_headers);
+    }
+
     let mut builder = axum::response::Response::builder().status(status);
 
     // 复制响应头
@@ -193,6 +208,14 @@ pub async fn handle_streaming(
 
     // 创建字节流
     let stream = response.bytes_stream();
+    let stream: std::pin::Pin<Box<dyn Stream<Item = Result<Bytes, std::io::Error>> + Send>> =
+        if rewrite_gemini_ids {
+            Box::pin(super::providers::gemini_responses_call_ids::rewrite_stream(
+                stream,
+            ))
+        } else {
+            Box::pin(stream)
+        };
 
     // 创建使用量收集器；关闭 usage logging 时不要在流式热路径上解析每个 SSE event。
     let usage_collector = create_usage_collector(ctx, state, status.as_u16(), parser_config);
@@ -235,9 +258,19 @@ pub async fn handle_non_streaming(
         } else {
             Duration::ZERO
         };
-    let (mut response_headers, status, body_bytes) =
+    let (mut response_headers, status, mut body_bytes) =
         read_decoded_body(response, ctx.tag, body_timeout).await?;
     strip_hop_by_hop_response_headers(&mut response_headers);
+
+    if status.is_success() && needs_gemini_call_id_compat(ctx) {
+        if let Ok(mut value) = serde_json::from_slice::<Value>(&body_bytes) {
+            if super::providers::gemini_responses_call_ids::rewrite_response(&mut value) > 0 {
+                body_bytes =
+                    Bytes::from(serde_json::to_vec(&value).expect("Responses body is JSON"));
+                strip_entity_headers_for_rebuilt_body(&mut response_headers);
+            }
+        }
+    }
 
     log::debug!(
         "[{}] 上游响应体已接收: bytes={} (content omitted)",

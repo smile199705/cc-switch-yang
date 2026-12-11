@@ -1287,7 +1287,19 @@ fn codex_native_responses_stream(
     response: super::hyper_client::ProxyResponse,
     ctx: &RequestContext,
 ) -> std::pin::Pin<Box<dyn futures::Stream<Item = Result<Bytes, std::io::Error>> + Send>> {
+    let rewrite_gemini_ids = response.status().is_success()
+        && super::response_processor::needs_gemini_call_id_compat(ctx)
+        && get_content_encoding(response.headers()).is_none();
     let stream = response.bytes_stream();
+    let stream: std::pin::Pin<
+        Box<dyn futures::Stream<Item = Result<Bytes, std::io::Error>> + Send>,
+    > = if rewrite_gemini_ids {
+        Box::pin(super::providers::gemini_responses_call_ids::rewrite_stream(
+            stream,
+        ))
+    } else {
+        Box::pin(stream)
+    };
     if matches!(ctx.app_type, AppType::Codex)
         && ctx
             .provider

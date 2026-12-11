@@ -17,6 +17,7 @@ COMPAT="$DEST_APP/Contents/Resources/compat-service"
 export PATH="$COMPAT:/opt/homebrew/bin:/usr/local/bin:$PATH"
 if [[ -f "$HOME/.codex/gateway-auth.json" ]]; then
   python3 "$COMPAT/install.py"
+  python3 "$COMPAT/configure-claude-gateway.py"
 else
   echo '应用已安装；配置本机网关后，可运行应用内 compat-service/install.py 启用兼容服务。'
 fi

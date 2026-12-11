@@ -4438,11 +4438,23 @@ experimental_bearer_token = "stale-table-key"
         let settings = json!({"modelCatalog":{"models":[{"model":"vertex/gemini-test"},{"model":"openai/gpt-test"}]}});
         for host in ["gateway.example.invalid", "other.example"] {
             let config = format!("model_provider = \"custom\"\n[model_providers.custom]\nbase_url = \"https://{host}/v1\"\nwire_api = \"responses\"\n");
-            let native = codex_model_catalog_from_settings(&settings, &config, CodexCatalogToolProfile::NativeResponses).unwrap().unwrap();
+            let native = codex_model_catalog_from_settings(
+                &settings,
+                &config,
+                CodexCatalogToolProfile::NativeResponses,
+            )
+            .unwrap()
+            .unwrap();
             assert_eq!(native["models"][0]["tool_mode"], "code_mode_only");
             assert_eq!(native["models"][0]["supports_search_tool"], false);
             assert_ne!(native["models"][1]["tool_mode"], "code_mode_only");
-            let chat = codex_model_catalog_from_settings(&settings, &config, CodexCatalogToolProfile::ProxyChat).unwrap().unwrap();
+            let chat = codex_model_catalog_from_settings(
+                &settings,
+                &config,
+                CodexCatalogToolProfile::ProxyChat,
+            )
+            .unwrap()
+            .unwrap();
             assert_ne!(chat["models"][0]["tool_mode"], "code_mode_only");
         }
     }

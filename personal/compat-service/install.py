@@ -56,6 +56,8 @@ def main():
     if not prefixes:
         raise RuntimeError('无法确认当前聚合目录的网关账户前缀，未修改配置')
     root.mkdir(parents=True, exist_ok=True, mode=0o700); os.chmod(root, 0o700)
+    for label in LABELS[::-1]:
+        subprocess.run(['/bin/launchctl','bootout',f'gui/{os.getuid()}/{label}'],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,check=False)
     def copy_atomic(source, target, mode):
         temporary=target.with_name('.'+target.name+'.install-tmp')
         shutil.copy2(source,temporary);temporary.chmod(mode);temporary.replace(target)

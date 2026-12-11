@@ -41,7 +41,7 @@ index 0604916..77d67ff 100644
  rust-version = "1.85.0"
  
 diff --git a/src-tauri/src/codex_config.rs b/src-tauri/src/codex_config.rs
-index 881524b..04a4f3e 100644
+index 881524b..a9ffb46 100644
 --- a/src-tauri/src/codex_config.rs
 +++ b/src-tauri/src/codex_config.rs
 @@ -2492,14 +2492,13 @@ fn codex_catalog_from_specs_for_row(
@@ -63,7 +63,7 @@ index 881524b..04a4f3e 100644
                  && crate::proxy::providers::transform_codex_responses_gemini_schema::is_gemini_model(
                      Some(&spec.model),
                  )
-@@ -4436,53 +4435,15 @@ experimental_bearer_token = "stale-table-key"
+@@ -4436,53 +4435,27 @@ experimental_bearer_token = "stale-table-key"
  
      #[test]
      fn gateway_gemini_catalog_bounds_tool_declarations_without_changing_other_routes() {
@@ -87,8 +87,23 @@ index 881524b..04a4f3e 100644
 -            );
 -            let baseline_config = config.replace(host, "baseline.example");
 -            for profile in [
--                CodexCatalogToolProfile::NativeResponses,
--                CodexCatalogToolProfile::ProxyChat,
++        let settings = json!({"modelCatalog":{"models":[{"model":"vertex/gemini-test"},{"model":"openai/gpt-test"}]}});
++        for host in ["gateway.example.invalid", "other.example"] {
++            let config = format!("model_provider = \"custom\"\n[model_providers.custom]\nbase_url = \"https://{host}/v1\"\nwire_api = \"responses\"\n");
++            let native = codex_model_catalog_from_settings(
++                &settings,
++                &config,
+                 CodexCatalogToolProfile::NativeResponses,
++            )
++            .unwrap()
++            .unwrap();
++            assert_eq!(native["models"][0]["tool_mode"], "code_mode_only");
++            assert_eq!(native["models"][0]["supports_search_tool"], false);
++            assert_ne!(native["models"][1]["tool_mode"], "code_mode_only");
++            let chat = codex_model_catalog_from_settings(
++                &settings,
++                &config,
+                 CodexCatalogToolProfile::ProxyChat,
 -            ] {
 -                let catalog = codex_model_catalog_from_settings(&settings, &config, profile)
 -                    .unwrap()
@@ -114,14 +129,9 @@ index 881524b..04a4f3e 100644
 -                    }
 -                }
 -            }
-+        let settings = json!({"modelCatalog":{"models":[{"model":"vertex/gemini-test"},{"model":"openai/gpt-test"}]}});
-+        for host in ["gateway.example.invalid", "other.example"] {
-+            let config = format!("model_provider = \"custom\"\n[model_providers.custom]\nbase_url = \"https://{host}/v1\"\nwire_api = \"responses\"\n");
-+            let native = codex_model_catalog_from_settings(&settings, &config, CodexCatalogToolProfile::NativeResponses).unwrap().unwrap();
-+            assert_eq!(native["models"][0]["tool_mode"], "code_mode_only");
-+            assert_eq!(native["models"][0]["supports_search_tool"], false);
-+            assert_ne!(native["models"][1]["tool_mode"], "code_mode_only");
-+            let chat = codex_model_catalog_from_settings(&settings, &config, CodexCatalogToolProfile::ProxyChat).unwrap().unwrap();
++            )
++            .unwrap()
++            .unwrap();
 +            assert_ne!(chat["models"][0]["tool_mode"], "code_mode_only");
          }
      }

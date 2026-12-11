@@ -43,10 +43,11 @@ jobs:
           APP='release/staging/CC Switch.app'
           mkdir -p "$APP/Contents/Resources/compat-service"
           cp personal/compat-service/*.mjs personal/compat-service/*.py personal/compat-service/README.md "$APP/Contents/Resources/compat-service/"
+          cp personal/configure-claude-gateway.py "$APP/Contents/Resources/compat-service/"
           cp "$(command -v node)" "$APP/Contents/Resources/compat-service/node"
           chmod 755 "$APP/Contents/Resources/compat-service/node"
           /usr/libexec/PlistBuddy -c 'Add :CCSwitchYangVersion string ${{ inputs.tag }}' "$APP/Contents/Info.plist"
-          /usr/libexec/PlistBuddy -c 'Add :CFBundleDisplayName string CC Switch Yang' "$APP/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName CC Switch Yang' "$APP/Contents/Info.plist" || /usr/libexec/PlistBuddy -c 'Add :CFBundleDisplayName string CC Switch Yang' "$APP/Contents/Info.plist"
           codesign --force --deep --sign - "$APP"
           codesign --verify --deep --strict "$APP"
           ln -s /Applications release/staging/Applications

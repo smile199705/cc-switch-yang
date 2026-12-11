@@ -26,6 +26,6 @@
     "personal/verify-claude-gateway.py": "760ee635507054a59c3b333566e247dd32e81086f741374124c573ba6237fd97",
     "src-tauri/src/proxy/providers/gemini_responses_call_ids.rs": "e7feba4e25b260b166355547b26d1318f8e87c848014c9369f971f706fedf3b6",
     "src-tauri/src/proxy/forwarder.rs": "70a3fede2270824f6f59682a4cdc7891766644aee2f626a3a77feb1739021bd1",
-    "personal/repack-services.py": "3dff27a1a351a20f014dcc9d2c05b182905f5e87a407d5f96a1e049bd6ae835c"
+    "personal/repack-services.py": "722c6273c190cca76fc8a297c42ef95b0c896993002e61dcb34381e8c9b11b8d"
   }
 }

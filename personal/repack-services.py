@@ -40,7 +40,9 @@ def main():
             shutil.copy2(ROOT/'personal/compat-service'/name,compat/name)
         shutil.copy2(ROOT/'personal/configure-claude-gateway.py',compat/'configure-claude-gateway.py')
         for key,value in [('CCSwitchYangNativeSourceCommit',args.native_commit),('CCSwitchYangServiceSourceCommit',current)]:
-            subprocess.run(['/usr/libexec/PlistBuddy','-c',f'Add :{key} string {value}',str(app/'Contents/Info.plist')],check=True)
+            exists=subprocess.run(['/usr/libexec/PlistBuddy','-c',f'Print :{key}',str(app/'Contents/Info.plist')],capture_output=True).returncode==0
+            command=f'Set :{key} {value}' if exists else f'Add :{key} string {value}'
+            subprocess.run(['/usr/libexec/PlistBuddy','-c',command,str(app/'Contents/Info.plist')],check=True)
         subprocess.run(['/usr/bin/codesign','--force','--deep','--sign','-',str(app)],check=True)
         subprocess.run(['/usr/bin/codesign','--verify','--deep','--strict',str(app)],check=True)
         if sections(binary)!=original_sections:raise RuntimeError('Native Mach-O sections changed')

@@ -1,0 +1,64 @@
+name: Build personal macOS installer
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag
+        required: true
+        default: v4.0.32-yang.1
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: pnpm
+      - uses: dtolnay/rust-toolchain@1.95
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck && pnpm build:renderer
+      - name: Rust formatting
+        run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
+      - name: Focused protocol checks
+        run: |
+          cargo test --release --manifest-path src-tauri/Cargo.toml --lib gateway_gemini_catalog
+          cargo test --release --manifest-path src-tauri/Cargo.toml --lib proxy::providers::claude::tests
+          node --no-warnings --test personal/compat-service/compat.test.mjs
+      - name: Build personal application
+        run: pnpm tauri build --bundles app
+      - name: Package application and compatibility service
+        run: |
+          mkdir -p release/staging
+          ditto 'src-tauri/target/release/bundle/macos/CC Switch Yang.app' 'release/staging/CC Switch.app'
+          APP='release/staging/CC Switch.app'
+          mkdir -p "$APP/Contents/Resources/compat-service"
+          cp personal/compat-service/*.mjs personal/compat-service/*.py personal/compat-service/README.md "$APP/Contents/Resources/compat-service/"
+          cp "$(command -v node)" "$APP/Contents/Resources/compat-service/node"
+          chmod 755 "$APP/Contents/Resources/compat-service/node"
+          /usr/libexec/PlistBuddy -c 'Add :CCSwitchYangVersion string ${{ inputs.tag }}' "$APP/Contents/Info.plist"
+          /usr/libexec/PlistBuddy -c 'Add :CFBundleDisplayName string CC Switch Yang' "$APP/Contents/Info.plist"
+          codesign --force --deep --sign - "$APP"
+          codesign --verify --deep --strict "$APP"
+          ln -s /Applications release/staging/Applications
+          cp personal/Install.command release/staging/Install.command
+          chmod 755 release/staging/Install.command
+          ditto -c -k --sequesterRsrc --keepParent "$APP" release/CC-Switch-Yang-4.0.32-arm64.zip
+          hdiutil create -volname 'CC Switch Yang' -srcfolder release/staging -ov -format UDZO release/CC-Switch-Yang-4.0.32-arm64.dmg
+          cd release
+          shasum -a 256 *.zip *.dmg > SHA256SUMS.txt
+      - name: Publish installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view '${{ inputs.tag }}' >/dev/null 2>&1 || gh release create '${{ inputs.tag }}' --target "$GITHUB_SHA" --title 'CC Switch Yang 4.0.32' --notes-file personal/RELEASE-NOTES.md
+          gh release upload '${{ inputs.tag }}' release/*.zip release/*.dmg release/SHA256SUMS.txt --clobber

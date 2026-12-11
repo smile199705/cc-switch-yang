@@ -13,7 +13,7 @@ def main():
         if hashlib.sha256((ROOT/name).read_bytes()).hexdigest()!=digest:
             raise RuntimeError(f'关键源码已变化，请核验并更新 manifest: {name}')
     patches=sorted((ROOT/'personal/patches').glob('*.patch'))
-    assert len(patches)==4,'Expected four ordered patches'
+    assert len(patches)>=4,'Expected ordered compatibility patches'
     targets=set()
     for patch in patches:
         targets.update(re.findall(r'^\+\+\+ b/(.+)$',patch.read_text(),re.M))

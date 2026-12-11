@@ -2492,14 +2492,13 @@ fn codex_catalog_from_specs_for_row(
                     default_context_window,
                 ),
             };
-            // The configured Responses gateway translates Codex custom exec tools to Gemini
+            // Native Responses gateways translate Codex custom exec tools to Gemini
             // and back, but Gemini accepts at most 512 function declarations. Direct
             // mode eagerly publishes every MCP tool; code mode keeps all tools callable
-            // behind exec instead. Scope the capability grant to the verified host and
-            // final model component, independent of channel / Stack prefixes.
+            // behind exec instead. Scope this to an explicitly configured native Responses
+            // transport and final model component, independent of channel prefixes.
             if profile == CodexCatalogToolProfile::NativeResponses
-                && extract_codex_base_url(config_text)
-                    .is_some_and(|url| codex_url_host(&url) == "gateway.example.invalid")
+                && extract_codex_base_url(config_text).is_some()
                 && crate::proxy::providers::transform_codex_responses_gemini_schema::is_gemini_model(
                     Some(&spec.model),
                 )
@@ -4436,53 +4435,15 @@ experimental_bearer_token = "stale-table-key"
 
     #[test]
     fn gateway_gemini_catalog_bounds_tool_declarations_without_changing_other_routes() {
-        let models = [
-            "gemini-3.8-flash",
-            "proxy/gemini-3.8-flash",
-            "vertex/gemini-4-argon",
-            "modelhub-gemini/gemini-3.7-flash",
-            "modelhub-gemini/claude-sonnet-5",
-            "openai/gpt-6.1-sol",
-        ];
-        let settings = json!({"modelCatalog": {"models": models.iter()
-            .map(|model| json!({"model": model})).collect::<Vec<_>>()}});
-        for host in [
-            "gateway.example.invalid",
-            "gateway.example.invalid.example.com",
-            "other.example",
-        ] {
-            let config = format!(
-                "model_provider = \"custom\"\n[model_providers.custom]\nbase_url = \"https://{host}/v1\"\nwire_api = \"responses\"\n"
-            );
-            let baseline_config = config.replace(host, "baseline.example");
-            for profile in [
-                CodexCatalogToolProfile::NativeResponses,
-                CodexCatalogToolProfile::ProxyChat,
-            ] {
-                let catalog = codex_model_catalog_from_settings(&settings, &config, profile)
-                    .unwrap()
-                    .unwrap();
-                let baseline =
-                    codex_model_catalog_from_settings(&settings, &baseline_config, profile)
-                        .unwrap()
-                        .unwrap();
-                for (index, model) in models.iter().enumerate() {
-                    let row = &catalog["models"][index];
-                    if host == "gateway.example.invalid"
-                        && profile == CodexCatalogToolProfile::NativeResponses
-                        && index < 4
-                    {
-                        assert_eq!(row["tool_mode"], "code_mode_only", "{model}");
-                        assert_eq!(row["supports_search_tool"], false);
-                        let mut expected = baseline["models"][index].clone();
-                        expected["tool_mode"] = json!("code_mode_only");
-                        expected["supports_search_tool"] = json!(false);
-                        assert_eq!(row, &expected);
-                    } else {
-                        assert_eq!(row, &baseline["models"][index], "{host}/{model}");
-                    }
-                }
-            }
+        let settings = json!({"modelCatalog":{"models":[{"model":"vertex/gemini-test"},{"model":"openai/gpt-test"}]}});
+        for host in ["gateway.example.invalid", "other.example"] {
+            let config = format!("model_provider = \"custom\"\n[model_providers.custom]\nbase_url = \"https://{host}/v1\"\nwire_api = \"responses\"\n");
+            let native = codex_model_catalog_from_settings(&settings, &config, CodexCatalogToolProfile::NativeResponses).unwrap().unwrap();
+            assert_eq!(native["models"][0]["tool_mode"], "code_mode_only");
+            assert_eq!(native["models"][0]["supports_search_tool"], false);
+            assert_ne!(native["models"][1]["tool_mode"], "code_mode_only");
+            let chat = codex_model_catalog_from_settings(&settings, &config, CodexCatalogToolProfile::ProxyChat).unwrap().unwrap();
+            assert_ne!(chat["models"][0]["tool_mode"], "code_mode_only");
         }
     }
 

@@ -1,6 +1,6 @@
 # CC Switch Yang
 
-[smile199705](https://github.com/smile199705) 的 CC Switch 个人维护版，集中保存 Gemini/Codex 适配源码、四份补丁及 macOS 独立兼容保活服务。当前源码版本：`v4.0.31-yang.1`，基于官方 `v4.0.31`。
+[smile199705](https://github.com/smile199705) 的 CC Switch 个人维护版，集中保存 Gemini/Codex 适配源码、四份补丁及 macOS 独立兼容保活服务。当前源码版本：`v4.0.32-yang.1`，基于官方 `v4.0.31`。
 
 ## 已包含
 

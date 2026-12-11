@@ -10,7 +10,7 @@ macOS 用户级服务，独立于 `/Applications/CC Switch.app`，常规应用�
 - 对 Gemini 执行安全 Schema 引用展开、完整长工具说明迁移、长签名调用 ID 缩短与回传恢复。保留原始 `item.id`，不保存工具调用映射，不截掉第 512 个以后的工具。
 - 监听 CC Switch 目录重建，恢复授权 Gemini 行的 `tool_mode`、`supports_search_tool`、`comp_hash` 三项。其他行和字段保持原值。
 - 发现 CC Switch 版本变化后执行本地兼容模块与目录检查，记录状态。定时检查不调用网关模型，不产生模型费用。
-- 只监听回环地址，凭据从 `~/.codex/gateway-auth.json` 读取；上游限定 `gateway.example.invalid`，拒绝重定向。日志不记录请求正文或密钥，事件日志自动轮换。
+- 只监听回环地址，凭据从 `~/.codex/gateway-auth.json` 读取；上游限定本机配置的网关，拒绝重定向。日志不记录请求正文或密钥，事件日志自动轮换。
 
 ## 安装
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Install for the current macOS user. No credentials are embedded in this package."""
 import argparse, hashlib, json, os, pathlib, plistlib, shutil, sqlite3, subprocess, sys, time, tomllib
+from urllib.parse import urlsplit
 
 SOURCE = pathlib.Path(__file__).resolve().parent
 LABELS = ['ai.ddit.cc-switch-compat.proxy', 'ai.ddit.cc-switch-compat.guard']
@@ -15,7 +16,9 @@ def main():
     launchdir = home / 'Library/LaunchAgents'
     auth = home / '.codex/gateway-auth.json'
     credentials = json.loads(auth.read_text())
-    if not credentials.get('api_key') or credentials.get('base_url', 'https://gateway.example.invalid/v1').rstrip('/') != 'https://gateway.example.invalid/v1':
+    upstream = credentials.get('base_url', '').rstrip('/')
+    parsed = urlsplit(upstream)
+    if not credentials.get('api_key') or parsed.scheme != 'https' or not parsed.hostname or parsed.username or parsed.password or parsed.query or parsed.fragment:
         raise RuntimeError('需要现有的网关专用凭据与授权地址')
     node = shutil.which('node')
     if not node:
@@ -30,7 +33,7 @@ def main():
         if meta.get('apiFormat') != 'openai_responses':
             continue
         urls = [x.get('base_url', '').rstrip('/') for x in cfg.get('model_providers', {}).values()]
-        if not any(x in ('https://gateway.example.invalid/v1', 'http://127.0.0.1:15722/v1') for x in urls):
+        if not any(x in (upstream, 'http://127.0.0.1:15722/v1') for x in urls):
             continue
         # The gateway credential must already belong to this card; never redirect
         # a different account's traffic while silently substituting credentials.
@@ -74,7 +77,7 @@ def main():
     # Own the runtime, so deleting an old nvm version cannot break login startup.
     if not runtime.exists() or hashlib.sha256(runtime.read_bytes()).digest() != hashlib.sha256(pathlib.Path(node).read_bytes()).digest():
         copy_atomic(pathlib.Path(node).resolve(), runtime, 0o700)
-    config = dict(port=15722, ccSwitchPort=15721, upstream='https://gateway.example.invalid/v1',
+    config = dict(port=15722, ccSwitchPort=15721, upstream=upstream,
                   localBaseUrl='http://127.0.0.1:15722/v1', credentialPath=str(auth), databasePath=str(database),
                   catalogPath=str(catalog), codexConfigPath=str(home/'.codex/config.toml'),
                   ccSwitchApp='/Applications/CC Switch.app', managedProviderIds=managed,

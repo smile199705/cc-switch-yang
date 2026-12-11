@@ -12,7 +12,7 @@
 | 2026-12-11 本机验收记录 | `personal/evidence/2026-12-11/` |
 | 原项目说明 | `README_UPSTREAM.md`、`CONTRIBUTING.md` |
 
-版本 `v4.0.31-yang.1` 对应已验证的应用改装与保活服务。`upstream-v4.0.31-import` 是官方 1964 个文件的完整导入，Git tree 与官方提交一致；随后一条提交集中保存个人差异。
+版本 `v4.0.32-yang.1` 对应已验证的应用改装与保活服务。`upstream-v4.0.31-import` 是官方 1964 个文件的完整导入，Git tree 与官方提交一致；随后一条提交集中保存个人差异。
 
 ## 四项兼容
 

@@ -19,7 +19,10 @@ const equal = (a, b) => typeof a === 'string' && Buffer.byteLength(a) === Buffer
 export function createProxy(options) {
   const { port, credentialPath, testOnly = false, log = event } = options;
   let upstream = new URL(options.upstream);
-  if (!(upstream.protocol === 'https:' && upstream.hostname === 'gateway.example.invalid' && (!upstream.port || upstream.port === '443') && upstream.pathname.replace(/\/$/, '') === '/v1' && !upstream.search && !upstream.hash && !upstream.username && !upstream.password)) {
+  const credentialConfig = JSON.parse(fs.readFileSync(credentialPath, 'utf8'));
+  const allowed = credentialConfig.base_url ? new URL(credentialConfig.base_url) : null;
+  const trusted = allowed && upstream.href.replace(/\/$/, '') === allowed.href.replace(/\/$/, '');
+  if (!(trusted && upstream.protocol === 'https:' && !upstream.search && !upstream.hash && !upstream.username && !upstream.password)) {
     if (!(testOnly && upstream.protocol === 'http:' && upstream.hostname === '127.0.0.1')) throw new Error('upstream_not_authorized');
   }
   const agent = upstream.protocol === 'https:' ? new https.Agent({ keepAlive: true, maxSockets: 64 }) : new http.Agent({ keepAlive: true, maxSockets: 32 });
@@ -64,7 +67,7 @@ export function createProxy(options) {
     }
     const target = new URL(upstream.origin);
     // Treat the incoming URL strictly as an origin-form path, never a destination.
-    target.pathname = req.url.split('?')[0];
+    target.pathname = upstream.pathname.replace(/\/$/, '') + req.url.split('?')[0].slice(3);
     target.search = req.url.includes('?') ? req.url.slice(req.url.indexOf('?')) : '';
     const headers = clean(req.headers);
     delete headers.host;

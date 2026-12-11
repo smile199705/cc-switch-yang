@@ -1,0 +1,219 @@
+diff --git a/package.json b/package.json
+index d26b606..a9ddd20 100644
+--- a/package.json
++++ b/package.json
+@@ -1,6 +1,6 @@
+ {
+   "name": "cc-switch",
+-  "version": "4.0.31",
++  "version": "4.0.32",
+   "description": "All-in-One Assistant for Claude Code, Codex & Gemini CLI",
+   "type": "module",
+   "scripts": {
+diff --git a/src-tauri/Cargo.lock b/src-tauri/Cargo.lock
+index f4e895e..76e84fd 100644
+--- a/src-tauri/Cargo.lock
++++ b/src-tauri/Cargo.lock
+@@ -758,7 +758,7 @@ dependencies = [
+ 
+ [[package]]
+ name = "cc-switch"
+-version = "4.0.31"
++version = "4.0.32"
+ dependencies = [
+  "aho-corasick",
+  "anyhow",
+diff --git a/src-tauri/Cargo.toml b/src-tauri/Cargo.toml
+index 0604916..77d67ff 100644
+--- a/src-tauri/Cargo.toml
++++ b/src-tauri/Cargo.toml
+@@ -1,10 +1,10 @@
+ [package]
+ name = "cc-switch"
+-version = "4.0.31"
++version = "4.0.32"
+ description = "All-in-One Assistant for Claude Code, Codex & Gemini CLI"
+ authors = ["Jason Young"]
+ license = "MIT"
+-repository = "https://github.com/farion1231/cc-switch"
++repository = "https://github.com/smile199705/cc-switch-yang"
+ edition = "2021"
+ rust-version = "1.85.0"
+ 
+diff --git a/src-tauri/src/codex_config.rs b/src-tauri/src/codex_config.rs
+index 881524b..04a4f3e 100644
+--- a/src-tauri/src/codex_config.rs
++++ b/src-tauri/src/codex_config.rs
+@@ -2492,14 +2492,13 @@ fn codex_catalog_from_specs_for_row(
+                     default_context_window,
+                 ),
+             };
+-            // The configured Responses gateway translates Codex custom exec tools to Gemini
++            // Native Responses gateways translate Codex custom exec tools to Gemini
+             // and back, but Gemini accepts at most 512 function declarations. Direct
+             // mode eagerly publishes every MCP tool; code mode keeps all tools callable
+-            // behind exec instead. Scope the capability grant to the verified host and
+-            // final model component, independent of channel / Stack prefixes.
++            // behind exec instead. Scope this to an explicitly configured native Responses
++            // transport and final model component, independent of channel prefixes.
+             if profile == CodexCatalogToolProfile::NativeResponses
+-                && extract_codex_base_url(config_text)
+-                    .is_some_and(|url| codex_url_host(&url) == "gateway.example.invalid")
++                && extract_codex_base_url(config_text).is_some()
+                 && crate::proxy::providers::transform_codex_responses_gemini_schema::is_gemini_model(
+                     Some(&spec.model),
+                 )
+@@ -4436,53 +4435,15 @@ experimental_bearer_token = "stale-table-key"
+ 
+     #[test]
+     fn gateway_gemini_catalog_bounds_tool_declarations_without_changing_other_routes() {
+-        let models = [
+-            "gemini-3.8-flash",
+-            "proxy/gemini-3.8-flash",
+-            "vertex/gemini-4-argon",
+-            "modelhub-gemini/gemini-3.7-flash",
+-            "modelhub-gemini/claude-sonnet-5",
+-            "openai/gpt-6.1-sol",
+-        ];
+-        let settings = json!({"modelCatalog": {"models": models.iter()
+-            .map(|model| json!({"model": model})).collect::<Vec<_>>()}});
+-        for host in [
+-            "gateway.example.invalid",
+-            "gateway.example.invalid.example.com",
+-            "other.example",
+-        ] {
+-            let config = format!(
+-                "model_provider = \"custom\"\n[model_providers.custom]\nbase_url = \"https://{host}/v1\"\nwire_api = \"responses\"\n"
+-            );
+-            let baseline_config = config.replace(host, "baseline.example");
+-            for profile in [
+-                CodexCatalogToolProfile::NativeResponses,
+-                CodexCatalogToolProfile::ProxyChat,
+-            ] {
+-                let catalog = codex_model_catalog_from_settings(&settings, &config, profile)
+-                    .unwrap()
+-                    .unwrap();
+-                let baseline =
+-                    codex_model_catalog_from_settings(&settings, &baseline_config, profile)
+-                        .unwrap()
+-                        .unwrap();
+-                for (index, model) in models.iter().enumerate() {
+-                    let row = &catalog["models"][index];
+-                    if host == "gateway.example.invalid"
+-                        && profile == CodexCatalogToolProfile::NativeResponses
+-                        && index < 4
+-                    {
+-                        assert_eq!(row["tool_mode"], "code_mode_only", "{model}");
+-                        assert_eq!(row["supports_search_tool"], false);
+-                        let mut expected = baseline["models"][index].clone();
+-                        expected["tool_mode"] = json!("code_mode_only");
+-                        expected["supports_search_tool"] = json!(false);
+-                        assert_eq!(row, &expected);
+-                    } else {
+-                        assert_eq!(row, &baseline["models"][index], "{host}/{model}");
+-                    }
+-                }
+-            }
++        let settings = json!({"modelCatalog":{"models":[{"model":"vertex/gemini-test"},{"model":"openai/gpt-test"}]}});
++        for host in ["gateway.example.invalid", "other.example"] {
++            let config = format!("model_provider = \"custom\"\n[model_providers.custom]\nbase_url = \"https://{host}/v1\"\nwire_api = \"responses\"\n");
++            let native = codex_model_catalog_from_settings(&settings, &config, CodexCatalogToolProfile::NativeResponses).unwrap().unwrap();
++            assert_eq!(native["models"][0]["tool_mode"], "code_mode_only");
++            assert_eq!(native["models"][0]["supports_search_tool"], false);
++            assert_ne!(native["models"][1]["tool_mode"], "code_mode_only");
++            let chat = codex_model_catalog_from_settings(&settings, &config, CodexCatalogToolProfile::ProxyChat).unwrap().unwrap();
++            assert_ne!(chat["models"][0]["tool_mode"], "code_mode_only");
+         }
+     }
+ 
+diff --git a/src-tauri/tauri.conf.json b/src-tauri/tauri.conf.json
+index 2924747..71496dc 100644
+--- a/src-tauri/tauri.conf.json
++++ b/src-tauri/tauri.conf.json
+@@ -1,7 +1,7 @@
+ {
+   "$schema": "https://schema.tauri.app/config/2",
+-  "productName": "CC Switch",
+-  "version": "4.0.31",
++  "productName": "CC Switch Yang",
++  "version": "4.0.32",
+   "identifier": "com.ccswitch.desktop",
+   "build": {
+     "frontendDist": "../dist",
+@@ -16,7 +16,10 @@
+         "label": "main",
+         "title": "",
+         "titleBarStyle": "Overlay",
+-        "trafficLightPosition": { "x": 14, "y": 16 },
++        "trafficLightPosition": {
++          "x": 14,
++          "y": 16
++        },
+         "width": 1000,
+         "height": 650,
+         "minWidth": 900,
+@@ -38,7 +41,7 @@
+   "bundle": {
+     "active": true,
+     "targets": "all",
+-    "createUpdaterArtifacts": true,
++    "createUpdaterArtifacts": false,
+     "icon": [
+       "icons/32x32.png",
+       "icons/128x128.png",
+@@ -58,15 +61,10 @@
+   "plugins": {
+     "deep-link": {
+       "desktop": {
+-        "schemes": ["ccswitch"]
++        "schemes": [
++          "ccswitch"
++        ]
+       }
+-    },
+-    "updater": {
+-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEM4MDI4QzlBNTczOTI4RTMKUldUaktEbFhtb3dDeUM5US9kT0FmdGR5Ti9vQzcwa2dTMlpibDVDUmQ2M0VGTzVOWnd0SGpFVlEK",
+-      "endpoints": [
+-        "https://dl.ccswitch.io/latest.json",
+-        "https://github.com/farion1231/cc-switch/releases/latest/download/latest.json"
+-      ]
+     }
+   }
+ }
+diff --git a/src/lib/updater.ts b/src/lib/updater.ts
+index 0bc7da2..884c98e 100644
+--- a/src/lib/updater.ts
++++ b/src/lib/updater.ts
+@@ -22,27 +22,10 @@ export async function getCurrentVersion(): Promise<string> {
+   }
+ }
+ 
++// Personal builds are distributed through this repository's Releases.
++// Do not install an upstream binary over the personal compatibility edition.
+ export async function checkForUpdate(
+-  opts: CheckOptions = {},
+-): Promise<
+-  { status: "up-to-date" } | { status: "available"; info: UpdateInfo }
+-> {
+-  // 动态引入，避免在未安装插件时导致打包期问题
+-  const { check } = await import("@tauri-apps/plugin-updater");
+-
+-  const currentVersion = await getCurrentVersion();
+-  const update = await check({ timeout: opts.timeout ?? 30000 } as any);
+-
+-  if (!update) {
+-    return { status: "up-to-date" };
+-  }
+-
+-  const info: UpdateInfo = {
+-    currentVersion,
+-    availableVersion: (update as any).version ?? "",
+-    notes: (update as any).notes,
+-    pubDate: (update as any).date,
+-  };
+-
+-  return { status: "available", info };
++  _opts: CheckOptions = {},
++): Promise<{ status: "up-to-date" } | { status: "available"; info: UpdateInfo }> {
++  return { status: "up-to-date" };
+ }

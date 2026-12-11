@@ -22,27 +22,10 @@ export async function getCurrentVersion(): Promise<string> {
   }
 }
 
+// Personal builds are distributed through this repository's Releases.
+// Do not install an upstream binary over the personal compatibility edition.
 export async function checkForUpdate(
-  opts: CheckOptions = {},
-): Promise<
-  { status: "up-to-date" } | { status: "available"; info: UpdateInfo }
-> {
-  // 动态引入，避免在未安装插件时导致打包期问题
-  const { check } = await import("@tauri-apps/plugin-updater");
-
-  const currentVersion = await getCurrentVersion();
-  const update = await check({ timeout: opts.timeout ?? 30000 } as any);
-
-  if (!update) {
-    return { status: "up-to-date" };
-  }
-
-  const info: UpdateInfo = {
-    currentVersion,
-    availableVersion: (update as any).version ?? "",
-    notes: (update as any).notes,
-    pubDate: (update as any).date,
-  };
-
-  return { status: "available", info };
+  _opts: CheckOptions = {},
+): Promise<{ status: "up-to-date" } | { status: "available"; info: UpdateInfo }> {
+  return { status: "up-to-date" };
 }

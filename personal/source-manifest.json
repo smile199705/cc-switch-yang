@@ -7,7 +7,7 @@
     "personal/compat-service/verify_keepalive.py": "47ce103e1344e23c269b6bea3850056fd9bf21aa6699f790e9215daaccbef589",
     "personal/compat-service/guard.mjs": "d3d291f66bc059545bbd382694947549eaf30d669ef6ca304cf4fbae124716fc",
     "src-tauri/src/proxy/handlers.rs": "97b0a3856a63b1774e4ecd85e1e5911bb0f93acc0bd7e6c40c7cd249b48aa2c7",
-    "personal/configure-claude-gateway.py": "3ba089511276f112a6f4e7d71de435b52a0825d1a1746dd59fe18822e26a1825",
+    "personal/configure-claude-gateway.py": "1db28117745758462b89ee197230865aa5a4fe1a269b2f2f060d774d6824ae42",
     "docs/gemini-schema-local-fix.md": "59f22661b391d6936397fe2a7cb05fad53513523d073b5401bb6c467cb7a33e7",
     "package.json": "4447a2ddcbee23c5a1ace6379f9019a458111dfdf200f1d258a73be3c1993c5d",
     "personal/compat-service/install.py": "106c67cf1ec0566a56f037cfa82b68fa62b94daff1da75019c6aabe7723852f3",
@@ -23,7 +23,7 @@
     "personal/compat-service/control.mjs": "abf952f80448008818aa72a181c34eb738eefd7b98be672791352e327eb00d9c",
     "src-tauri/src/proxy/providers/transform_codex_responses_gemini_schema.rs": "f89586c5e3a9601fce34d4638193a804c12290b395a58c4e5885ce28df30ca59",
     "personal/compat-service/proxy.mjs": "640252e29e74a227392fb94e381e7ddf53fe2124248b36c513fc03b41874aa8a",
-    "personal/verify-claude-gateway.py": "dc8f214bf37e8007edb748a46220e1ae4b155da51bf60bfff191cf0001573d3f",
+    "personal/verify-claude-gateway.py": "760ee635507054a59c3b333566e247dd32e81086f741374124c573ba6237fd97",
     "src-tauri/src/proxy/providers/gemini_responses_call_ids.rs": "e7feba4e25b260b166355547b26d1318f8e87c848014c9369f971f706fedf3b6",
     "src-tauri/src/proxy/forwarder.rs": "70a3fede2270824f6f59682a4cdc7891766644aee2f626a3a77feb1739021bd1"
   }

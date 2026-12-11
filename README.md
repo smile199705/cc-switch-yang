@@ -1,6 +1,6 @@
 # CC Switch Yang
 
-[smile199705](https://github.com/smile199705) 的 CC Switch 个人维护版，集中保存 Gemini/Codex 适配源码、四份补丁及 macOS 独立兼容保活服务。当前源码版本：`v4.0.32-yang.1`，基于官方 `v4.0.31`。
+[smile199705](https://github.com/smile199705) 的 CC Switch 个人维护版，集中保存 Gemini/Codex 适配源码、兼容补丁及 macOS 独立兼容保活服务。当前源码版本：`v4.0.32-yang.1`，基于官方 `v4.0.31`。
 
 ## 已包含
 
@@ -54,6 +54,16 @@ Codex → CC Switch :15721 → 独立兼容服务 :15722 → 网关
 | 本机实测记录 | [2026-12-11](personal/evidence/2026-12-11) |
 | 原项目介绍 | [README_UPSTREAM.md](README_UPSTREAM.md) |
 
+## Claude Code 终端
+
+安装包中的 Install.command 会配置独立 Gateway Models 账户，也可在源码目录运行 `python3 personal/configure-claude-gateway.py`。保留现有默认 Claude 账户。
+
+```bash
+~/.local/bin/claude-gateway <网关模型ID>
+```
+
+该入口使用 Chat Completions 协议转换。OpenAI、Gemini、Qwen、Claude 已通过隔离工具往返验收；候选模型列表不等于全量可用性证明。
+
 构建应用需 Rust 1.95、pnpm 10.12.3 和平台 Tauri 2 开发环境，详见 [CONTRIBUTING.md](CONTRIBUTING.md)。没有上游签名私钥时可关闭更新包签名产物：
 
 ```bash
@@ -62,7 +72,7 @@ pnpm install --frozen-lockfile
 pnpm tauri build -c '{"bundle":{"createUpdaterArtifacts":false}}'
 ```
 
-应用内更新器仍指向上游，个人签名发布渠道尚未配置；本仓库标签管理源码版本。独立兼容服务在应用升级后继续保留。后续修改以此仓库为准，Git pull 或 push 不会自动部署到本机。
+个人版关闭上游应用内自动覆盖更新，安装包从[本仓库 Releases](https://github.com/smile199705/cc-switch-yang/releases)获取。Git pull 或 push 不会自动部署到本机。
 
 ## 验证与来源
 

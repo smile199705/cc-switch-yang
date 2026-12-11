@@ -1,0 +1,37 @@
+{
+  "client": "Claude Code 2.1.175",
+  "api_format": "openai_chat",
+  "scope": "isolated MCP tool execution and result replay",
+  "checks": [
+    {
+      "model": "openai/gpt-6.1-sol",
+      "passed": true,
+      "tool_calls": 1,
+      "seconds": 37.8,
+      "exit_code": 0
+    },
+    {
+      "model": "vertex/gemini-3.7-flash",
+      "passed": true,
+      "tool_calls": 1,
+      "seconds": 7.4,
+      "exit_code": 0
+    },
+    {
+      "model": "阿里云/qwen3.8-max",
+      "passed": true,
+      "tool_calls": 1,
+      "seconds": 5.6,
+      "exit_code": 0
+    },
+    {
+      "model": "SkyWalk/claude-sonnet-5",
+      "passed": true,
+      "tool_calls": 1,
+      "seconds": 4.2,
+      "exit_code": 0
+    }
+  ],
+  "catalog_count": 336,
+  "all_catalog_entries_tested": false
+}

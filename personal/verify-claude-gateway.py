@@ -28,7 +28,7 @@ def run(model):
             except ValueError:value={}
             calls=log.read_text().splitlines() if log.exists() else []
             result={'model':model,'passed':process.returncode==0 and calls==['called'] and value.get('result','').strip()=='CLAUDE_GATEWAY_TOOL_OK','tool_calls':len(calls),'seconds':round(time.monotonic()-started,1),'exit_code':process.returncode}
-            if not result['passed']:result['diagnostic']=(value.get('result','')+process.stderr)[:900]
+            if not result['passed']:result['diagnostic']=(json.dumps(value,ensure_ascii=False)+process.stderr+process.stdout[-2500:])[:4000]
         except subprocess.TimeoutExpired:result={'model':model,'passed':False,'error':'timeout'}
         print(json.dumps(result,ensure_ascii=False),flush=True);return result
 

@@ -22,7 +22,7 @@ def main():
     old=db.execute("SELECT settings_config,meta FROM providers WHERE id=? AND app_type='claude'",(provider_id,)).fetchone()
     if old:(backup/'provider.json').write_text(json.dumps(old));(backup/'provider.json').chmod(0o600)
     settings={'env':{'ANTHROPIC_BASE_URL':base,'ANTHROPIC_AUTH_TOKEN':credentials['api_key'],'ANTHROPIC_MODEL':models[0]}}
-    meta={'apiFormat':'openai_responses','stackModels':[{'model':m,'displayName':m} for m in models]}
+    meta={'apiFormat':'openai_chat','stackModels':[{'model':m,'displayName':m} for m in models]}
     db.execute("INSERT INTO providers(id,app_type,name,settings_config,meta,is_current) VALUES(?,?,?,?,?,0) ON CONFLICT(id,app_type) DO UPDATE SET settings_config=excluded.settings_config,meta=excluded.meta",(provider_id,'claude','Gateway Models',json.dumps(settings),json.dumps(meta)))
     db.commit();db.close()
     state=json.loads(state_path.read_text());stack=state['apps']['claude'].setdefault('stack',{})

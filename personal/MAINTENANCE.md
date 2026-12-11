@@ -57,3 +57,8 @@ python3 install.py
 `.github/workflows/compat.yml` 只运行仓库一致性和隔离协议测试，不需要密钥。上游原发布、镜像和 Claude 工作流保存在 `personal/upstream-workflows/`，个人仓库不会自动运行它们。
 
 真实网关验收运行 `verify_codex.py`，使用隔离 Codex 与模拟 MCP，不调用业务工具；会消耗自己的网关额度。`verify_keepalive.py` 会主动挂起/终止代理和重启 CC Switch，应在无模型任务时手动运行。本仓库中的本机验收记录是既往实测，不代替升级后的重新验证。
+
+
+## 仅更新独立服务
+
+`personal/repack-services.py` 可复用已验证的原生安装包。它强制检查原生构建输入未变化、校验基础 ZIP 哈希，并在重新签名后核对全部 Mach-O 代码段，记录原生与服务各自的源码提交。原生源码有改动时必须重新构建。

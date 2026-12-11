@@ -20,11 +20,12 @@
     "src-tauri/src/codex_config.rs": "1f7dacc52101335a27c480edf93f7e5f5b6dbbf8c7a791b4daacfbf1b8f10a7c",
     "src/lib/updater.ts": "50ee1760ca38c23d3a221a640c2a613de379cf76d291b6fb9a375bd1d67c647d",
     "src-tauri/Cargo.toml": "55f0dd222513e5cd17b9679e34fca14db3a477ece53f038c87638a810d1859f5",
-    "personal/compat-service/control.mjs": "abf952f80448008818aa72a181c34eb738eefd7b98be672791352e327eb00d9c",
+    "personal/compat-service/control.mjs": "4505f5ed4557fe7dac573f98a3f2bbb0e74514d16d7660353c6ffc5b195de28d",
     "src-tauri/src/proxy/providers/transform_codex_responses_gemini_schema.rs": "f89586c5e3a9601fce34d4638193a804c12290b395a58c4e5885ce28df30ca59",
     "personal/compat-service/proxy.mjs": "da1b2e2f4bce0eaa6f43cbe347e1bf191bd3fcf116cbc04ce935c844f2890cf6",
     "personal/verify-claude-gateway.py": "760ee635507054a59c3b333566e247dd32e81086f741374124c573ba6237fd97",
     "src-tauri/src/proxy/providers/gemini_responses_call_ids.rs": "e7feba4e25b260b166355547b26d1318f8e87c848014c9369f971f706fedf3b6",
-    "src-tauri/src/proxy/forwarder.rs": "70a3fede2270824f6f59682a4cdc7891766644aee2f626a3a77feb1739021bd1"
+    "src-tauri/src/proxy/forwarder.rs": "70a3fede2270824f6f59682a4cdc7891766644aee2f626a3a77feb1739021bd1",
+    "personal/repack-services.py": "3dff27a1a351a20f014dcc9d2c05b182905f5e87a407d5f96a1e049bd6ae835c"
   }
 }

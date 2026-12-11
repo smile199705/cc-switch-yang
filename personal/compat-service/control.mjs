@@ -23,7 +23,8 @@ if (action === 'status' || action === 'verify') {
   console.log('保活已启用。');
 } else if (action === 'start-proxy') {
   enableAgent('proxy');
-  for (let i = 0; i < 15; i++) {
+  const deadline = Date.now() + 45_000;
+  while (Date.now() < deadline) {
     if (await health(config.port, 1000)) { console.log('兼容代理健康检查通过。'); process.exit(0); }
     await new Promise(resolve => setTimeout(resolve, 500));
   }

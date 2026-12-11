@@ -18,7 +18,7 @@
     "personal/compat-service/mock_mcp.py": "7094518552b109b46d1e2fb2027cb016840b4df892aed89b2e7a6f6b83d35ba1",
     "personal/compat-service/verify_codex.py": "fa1f99c45e36eddb6a783e36a373d8f5e94e9e38cb4a3f1ea0c92b8d630a1c47",
     "src-tauri/src/codex_config.rs": "1f7dacc52101335a27c480edf93f7e5f5b6dbbf8c7a791b4daacfbf1b8f10a7c",
-    "src/lib/updater.ts": "0d7be6e704615374847f303f0f933f26a9e2a9629ed32d8ef329720efe2e2a0a",
+    "src/lib/updater.ts": "50ee1760ca38c23d3a221a640c2a613de379cf76d291b6fb9a375bd1d67c647d",
     "src-tauri/Cargo.toml": "55f0dd222513e5cd17b9679e34fca14db3a477ece53f038c87638a810d1859f5",
     "personal/compat-service/control.mjs": "abf952f80448008818aa72a181c34eb738eefd7b98be672791352e327eb00d9c",
     "src-tauri/src/proxy/providers/transform_codex_responses_gemini_schema.rs": "f89586c5e3a9601fce34d4638193a804c12290b395a58c4e5885ce28df30ca59",

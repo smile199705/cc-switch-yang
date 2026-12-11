@@ -25,8 +25,10 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: src-tauri -> target
+          cache-on-failure: true
       - run: pnpm install --frozen-lockfile
-      - run: pnpm typecheck && pnpm build:renderer
+      - run: pnpm typecheck && pnpm format:check && pnpm build:renderer
+      - run: pnpm test:unit --maxWorkers=2 --minWorkers=1
       - name: Rust formatting
         run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
       - name: Rust and compatibility checks

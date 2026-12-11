@@ -191,10 +191,10 @@ index 2924747..71496dc 100644
    }
  }
 diff --git a/src/lib/updater.ts b/src/lib/updater.ts
-index 0bc7da2..884c98e 100644
+index 0bc7da2..fa7f908 100644
 --- a/src/lib/updater.ts
 +++ b/src/lib/updater.ts
-@@ -22,27 +22,10 @@ export async function getCurrentVersion(): Promise<string> {
+@@ -22,27 +22,12 @@ export async function getCurrentVersion(): Promise<string> {
    }
  }
  
@@ -202,9 +202,10 @@ index 0bc7da2..884c98e 100644
 +// Do not install an upstream binary over the personal compatibility edition.
  export async function checkForUpdate(
 -  opts: CheckOptions = {},
--): Promise<
--  { status: "up-to-date" } | { status: "available"; info: UpdateInfo }
--> {
++  _opts: CheckOptions = {},
+ ): Promise<
+   { status: "up-to-date" } | { status: "available"; info: UpdateInfo }
+ > {
 -  // 动态引入，避免在未安装插件时导致打包期问题
 -  const { check } = await import("@tauri-apps/plugin-updater");
 -
@@ -223,7 +224,5 @@ index 0bc7da2..884c98e 100644
 -  };
 -
 -  return { status: "available", info };
-+  _opts: CheckOptions = {},
-+): Promise<{ status: "up-to-date" } | { status: "available"; info: UpdateInfo }> {
 +  return { status: "up-to-date" };
  }

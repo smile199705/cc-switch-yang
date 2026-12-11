@@ -26,6 +26,8 @@ export async function getCurrentVersion(): Promise<string> {
 // Do not install an upstream binary over the personal compatibility edition.
 export async function checkForUpdate(
   _opts: CheckOptions = {},
-): Promise<{ status: "up-to-date" } | { status: "available"; info: UpdateInfo }> {
+): Promise<
+  { status: "up-to-date" } | { status: "available"; info: UpdateInfo }
+> {
   return { status: "up-to-date" };
 }

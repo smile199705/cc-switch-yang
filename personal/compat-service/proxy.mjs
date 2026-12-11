@@ -40,6 +40,11 @@ export function createProxy(options) {
     if (!req.url?.startsWith('/v1/') || req.url.startsWith('//') || req.url.includes('\\')) return reject(404, 'unknown_local_path');
     let credentials;
     try { credentials = JSON.parse(fs.readFileSync(credentialPath, 'utf8')); } catch { return reject(503, 'gateway_credential_unavailable'); }
+    if (!testOnly) {
+      try {
+        if (new URL(credentials.base_url).href.replace(/\/$/, '') !== upstream.href.replace(/\/$/, '')) return reject(503, 'gateway_configuration_changed_restart_required');
+      } catch { return reject(503, 'gateway_configuration_invalid'); }
+    }
     if (typeof credentials.api_key !== 'string' || !credentials.api_key) return reject(503, 'gateway_credential_unavailable');
     if (!equal(req.headers.authorization, `Bearer ${credentials.api_key}`) && !equal(req.headers['x-bf-vk'], credentials.api_key) && !equal(req.headers['x-api-key'], credentials.api_key)) return reject(401, 'local_gateway_auth_required');
     const chunks = [];

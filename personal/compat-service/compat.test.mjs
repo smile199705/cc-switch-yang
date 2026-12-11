@@ -16,6 +16,18 @@ const item = () => ({ type: 'function_call', id: signed, call_id: signed, name: 
 const temporary = fs.mkdtempSync(path.join(os.tmpdir(), 'cc-switch-keepalive-test-'));
 process.on('exit', () => fs.rmSync(temporary, { recursive: true, force: true }));
 
+test('changing gateway origin never forwards a replacement credential to the old origin', async t => {
+  const file = path.join(temporary, 'rotating-auth.json');
+  fs.writeFileSync(file, JSON.stringify({ api_key: 'synthetic-old', base_url: 'https://gateway.example.invalid/v1' }));
+  const proxy = createProxy({ upstream: 'https://gateway.example.invalid/v1', credentialPath: file, log: () => {} });
+  await new Promise(resolve => proxy.listen(0, '127.0.0.1', resolve));
+  t.after(() => { proxy.closeAllConnections(); proxy.close(); });
+  fs.writeFileSync(file, JSON.stringify({ api_key: 'synthetic-replacement', base_url: 'https://different.example.invalid/v1' }));
+  const response = await fetch(`http://127.0.0.1:${proxy.address().port}/v1/responses`, { method: 'POST', headers: { authorization: 'Bearer synthetic-replacement' }, body: '{}' });
+  assert.equal(response.status, 503);
+  assert.equal((await response.json()).error.message, 'gateway_configuration_changed_restart_required');
+});
+
 test('description remains complete, UTF-8 safe and idempotent across namespace/custom tools', () => {
   const description = '中文说明🙂'.repeat(70000) + '\nTAIL_TOOL_529';
   const originalHistory = [{ type: 'message', role: 'user', content: 'Keep input unchanged.' }];

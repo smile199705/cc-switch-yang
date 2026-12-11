@@ -39,7 +39,9 @@ def main():
         elif isinstance(value,list):
             for item in value:collect(item)
     for file in [pathlib.Path.home()/'.codex/gateway-auth.json',pathlib.Path.home()/'.codex/auth.json']:
-        if file.exists():collect(json.loads(file.read_text()))
+        if file.exists():
+            config=json.loads(file.read_text());collect(config)
+            if file.name=='gateway-auth.json' and isinstance(config.get('base_url'),str):local_secrets.add(config['base_url'].rstrip('/').encode())
     for name in tracked:
         file=ROOT/name
         if not file.exists():continue

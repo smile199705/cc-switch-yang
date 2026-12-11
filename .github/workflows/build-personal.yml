@@ -46,6 +46,8 @@ jobs:
           cp personal/configure-claude-gateway.py "$APP/Contents/Resources/compat-service/"
           cp "$(command -v node)" "$APP/Contents/Resources/compat-service/node"
           chmod 755 "$APP/Contents/Resources/compat-service/node"
+          cp LICENSE "$APP/Contents/Resources/LICENSE-CC-Switch.txt"
+          cp "$(dirname "$(dirname "$(command -v node)")")/LICENSE" "$APP/Contents/Resources/LICENSE-Node.txt"
           /usr/libexec/PlistBuddy -c 'Add :CCSwitchYangVersion string ${{ inputs.tag }}' "$APP/Contents/Info.plist"
           /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName CC Switch Yang' "$APP/Contents/Info.plist" || /usr/libexec/PlistBuddy -c 'Add :CFBundleDisplayName string CC Switch Yang' "$APP/Contents/Info.plist"
           codesign --force --deep --sign - "$APP"

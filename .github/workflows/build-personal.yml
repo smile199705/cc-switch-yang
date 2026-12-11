@@ -29,10 +29,10 @@ jobs:
       - run: pnpm typecheck && pnpm build:renderer
       - name: Rust formatting
         run: cargo fmt --check --manifest-path src-tauri/Cargo.toml
-      - name: Focused protocol checks
+      - name: Rust and compatibility checks
         run: |
-          cargo test --release --manifest-path src-tauri/Cargo.toml --lib gateway_gemini_catalog
-          cargo test --release --manifest-path src-tauri/Cargo.toml --lib proxy::providers::claude::tests
+          cargo clippy --release --manifest-path src-tauri/Cargo.toml -- -D warnings
+          CC_SWITCH_TEST_HOME="$(mktemp -d)" cargo test --release --manifest-path src-tauri/Cargo.toml --lib
           node --no-warnings --test personal/compat-service/compat.test.mjs
       - name: Build personal application
         run: pnpm tauri build --bundles app
@@ -63,5 +63,5 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view '${{ inputs.tag }}' >/dev/null 2>&1 || gh release create '${{ inputs.tag }}' --target "$GITHUB_SHA" --title 'CC Switch Yang 4.0.32' --notes-file personal/RELEASE-NOTES.md
+          gh release view '${{ inputs.tag }}' >/dev/null 2>&1 || gh release create '${{ inputs.tag }}' --target "$GITHUB_SHA" --draft --title 'CC Switch Yang 4.0.32' --notes-file personal/RELEASE-NOTES.md
           gh release upload '${{ inputs.tag }}' release/*.zip release/*.dmg release/SHA256SUMS.txt --clobber

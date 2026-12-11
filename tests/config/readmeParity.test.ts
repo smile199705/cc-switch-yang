@@ -2,12 +2,13 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 
+// 上游 README 的英文归档是 README_UPSTREAM.md；个人入口单独维护。
 // README 是整页文档，没有逐句回退：哪份漏改了，读者就看到一份半新半旧的页面。
 // 这里拦住最容易漏的两类改动：章节结构和赞助商表。
 const ROOT = path.resolve(__dirname, "../..");
 
 const READMES = [
-  ["README.md", "English"],
+  ["README_UPSTREAM.md", "English"],
   ["README_ZH.md", "简体中文"],
   ["README_ZH-TW.md", "繁體中文"],
   ["README_JA.md", "日本語"],
@@ -38,7 +39,7 @@ const htmlLinks = (text: string) =>
 const sponsorRows = (text: string) =>
   (sponsorSection(text).match(/<tr>/g) ?? []).length;
 
-const english = read("README.md");
+const english = read("README_UPSTREAM.md");
 
 describe.each(READMES)("%s", (file) => {
   it("exists", () => {
